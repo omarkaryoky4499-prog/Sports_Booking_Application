@@ -15,28 +15,20 @@ import { useHomeViewModel } from '../viewmodels/HomeViewModel';
 
 type HomeProps = NativeStackScreenProps<RootStackParamList, 'Home'>;
 
-const quickActions = [
-  { title: 'Bookings', icon: 'calendar' as keyof typeof Ionicons.glyphMap, route: 'MyBookings' as const },
-  { title: 'Reviews', icon: 'star' as keyof typeof Ionicons.glyphMap, route: 'Reviews' as const },
-  { title: 'Profile', icon: 'person' as keyof typeof Ionicons.glyphMap, route: 'Profile' as const },
+const quickActions: {
+  title: string;
+  icon: keyof typeof Ionicons.glyphMap;
+  route: 'MyBookings' | 'Reviews' | 'Profile';
+}[] = [
+  { title: 'Bookings', icon: 'calendar', route: 'MyBookings' },
+  { title: 'Reviews', icon: 'star', route: 'Reviews' },
+  { title: 'Profile', icon: 'person', route: 'Profile' },
 ];
 
 const benefits = [
-  {
-    icon: 'checkmark-circle' as const,
-    title: 'Instant confirmation',
-    text: 'Your slot is held as soon as you book.',
-  },
-  {
-    icon: 'shield-checkmark' as const,
-    title: 'Known venues',
-    text: 'Stadiums, courts, and arenas across Cairo.',
-  },
-  {
-    icon: 'pricetag' as const,
-    title: 'Clear hourly rates',
-    text: 'See the full price before you confirm.',
-  },
+  { icon: 'checkmark-circle' as const, title: 'Instant confirmation', copy: 'Your slot is held as soon as you book.' },
+  { icon: 'shield-checkmark' as const, title: 'Known venues', copy: 'Stadiums, courts, and arenas across Cairo.' },
+  { icon: 'pricetag' as const, title: 'Clear hourly rates', copy: 'See the full price before you confirm.' },
 ];
 
 export function HomeScreen({ navigation }: HomeProps) {
@@ -77,6 +69,12 @@ export function HomeScreen({ navigation }: HomeProps) {
         </View>
 
         <View style={styles.body}>
+          {viewModel.state.storageNotice ? (
+            <View style={styles.notice}>
+              <Ionicons name="alert-circle-outline" size={18} color={colors.danger} />
+              <Text style={styles.noticeText}>{viewModel.state.storageNotice}</Text>
+            </View>
+          ) : null}
           <View style={styles.actionsCard}>
             {quickActions.map((action) => (
               <Pressable
@@ -143,7 +141,7 @@ export function HomeScreen({ navigation }: HomeProps) {
                 </View>
                 <View style={styles.benefitCopy}>
                   <Text style={styles.benefitTitle}>{benefit.title}</Text>
-                  <Text style={styles.benefitText}>{benefit.text}</Text>
+                  <Text style={styles.benefitText}>{benefit.copy}</Text>
                 </View>
               </View>
             ))}
@@ -206,6 +204,21 @@ const styles = StyleSheet.create({
   body: {
     marginTop: -spacing.xl,
     gap: spacing.xl,
+  },
+  notice: {
+    marginHorizontal: spacing.xl,
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    padding: spacing.lg,
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: spacing.sm,
+    ...shadows.soft,
+  },
+  noticeText: {
+    ...typography.caption,
+    color: colors.danger,
+    flex: 1,
   },
   actionsCard: {
     marginHorizontal: spacing.xl,

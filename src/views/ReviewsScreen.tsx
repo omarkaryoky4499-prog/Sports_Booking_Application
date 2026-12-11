@@ -1,14 +1,16 @@
+import { Ionicons } from '@expo/vector-icons';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { StatusBar } from 'expo-status-bar';
-import { FlatList, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { PrimaryButton } from '../components/PrimaryButton';
 import { RatingStars } from '../components/RatingStars';
 import { formatDisplayDate, formatRating, getInitials } from '../constants/format';
 import { colors, radius, shadows, spacing, typography } from '../constants/theme';
 import { ReviewModel } from '../models/ReviewModel';
 import { RootStackParamList } from '../navigation/types';
-import { useReviewsViewModel } from '../viewmodels/ReviewViewModel';
+import { ReviewViewModel, useReviewsViewModel } from '../viewmodels/ReviewViewModel';
 
 type ReviewsProps = NativeStackScreenProps<RootStackParamList, 'Reviews'>;
 
@@ -22,6 +24,8 @@ export function ReviewsScreen({ route }: ReviewsProps) {
     <View style={styles.screen} testID="screen-reviews">
       <StatusBar style="dark" />
       <FlatList
+        keyboardShouldPersistTaps="handled"
+        extraData={viewModel.state}
         data={reviews}
         keyExtractor={(item) => item.id}
         contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + spacing.xl }]}
@@ -50,9 +54,87 @@ export function ReviewsScreen({ route }: ReviewsProps) {
                 })}
               </View>
             </View>
+            <ReviewComposer viewModel={viewModel} />
           </View>
         }
         renderItem={({ item }) => <ReviewCard review={item} />}
+      />
+    </View>
+  );
+}
+
+function ReviewComposer({ viewModel }: { viewModel: ReviewViewModel }) {
+  const { fieldId, heading, fieldOptions, draftFieldId, draftRating, draftComment, fieldErrors, formError, saveNotice, submitting } =
+    viewModel.state;
+  const lockedName = fieldOptions.find((field) => field.id === fieldId)?.name ?? heading;
+
+  return (
+    <View style={styles.form}>
+      <Text style={styles.formTitle}>Write a review</Text>
+      <Text style={styles.formLabel}>Field</Text>
+      {fieldId ? (
+        <Text style={styles.lockedField}>{lockedName}</Text>
+      ) : (
+        <View style={styles.chips}>
+          {fieldOptions.map((field) => {
+            const selected = field.id === draftFieldId;
+            return (
+              <Pressable
+                key={field.id}
+                accessibilityRole="button"
+                accessibilityState={{ selected }}
+                onPress={() => viewModel.setDraftField(field.id)}
+                style={[styles.chip, selected && styles.chipSelected]}
+              >
+                <Text style={[styles.chipLabel, selected && styles.chipLabelSelected]}>{field.name}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      )}
+      {fieldErrors.fieldId ? <Text style={styles.fieldError}>{fieldErrors.fieldId}</Text> : null}
+
+      <Text style={styles.formLabel}>Rating</Text>
+      <View style={styles.stars}>
+        {[1, 2, 3, 4, 5].map((star) => {
+          const selected = draftRating != null && star <= draftRating;
+          return (
+            <Pressable
+              key={star}
+              accessibilityRole="button"
+              accessibilityLabel={`${star} star${star === 1 ? '' : 's'}`}
+              onPress={() => viewModel.setDraftRating(star)}
+              hitSlop={6}
+            >
+              <Ionicons name={selected ? 'star' : 'star-outline'} size={28} color={colors.star} />
+            </Pressable>
+          );
+        })}
+      </View>
+      {fieldErrors.rating ? <Text style={styles.fieldError}>{fieldErrors.rating}</Text> : null}
+
+      <Text style={styles.formLabel}>Comment</Text>
+      <TextInput
+        value={draftComment}
+        onChangeText={viewModel.setDraftComment}
+        placeholder="How was the pitch, the lights, and the booking?"
+        placeholderTextColor={colors.textMuted}
+        multiline
+        style={styles.commentInput}
+        testID="review-comment"
+      />
+      {fieldErrors.comment ? <Text style={styles.fieldError}>{fieldErrors.comment}</Text> : null}
+      {formError && !fieldErrors.rating && !fieldErrors.comment && !fieldErrors.fieldId ? (
+        <Text style={styles.fieldError}>{formError}</Text>
+      ) : null}
+      {saveNotice ? <Text style={styles.saveNotice}>{saveNotice}</Text> : null}
+      <PrimaryButton
+        title={submitting ? 'Saving review...' : 'Submit review'}
+        onPress={() => {
+          void viewModel.submit();
+        }}
+        disabled={submitting}
+        testID="submit-review"
       />
     </View>
   );
@@ -191,5 +273,71 @@ const styles = StyleSheet.create({
     ...typography.caption,
     color: colors.primaryDark,
     fontWeight: '700',
+  },
+  form: {
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    padding: spacing.lg,
+    gap: spacing.sm,
+    marginBottom: spacing.lg,
+    ...shadows.card,
+  },
+  formTitle: {
+    ...typography.section,
+  },
+  formLabel: {
+    ...typography.label,
+    marginTop: spacing.sm,
+  },
+  lockedField: {
+    ...typography.bodyStrong,
+  },
+  chips: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
+  },
+  chip: {
+    borderRadius: radius.pill,
+    backgroundColor: colors.background,
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+  },
+  chipSelected: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
+  },
+  chipLabel: {
+    ...typography.caption,
+    color: colors.text,
+    fontWeight: '700',
+  },
+  chipLabelSelected: {
+    color: colors.white,
+  },
+  stars: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+  },
+  commentInput: {
+    ...typography.body,
+    minHeight: 96,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.background,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    textAlignVertical: 'top',
+  },
+  fieldError: {
+    ...typography.caption,
+    color: colors.danger,
+  },
+  saveNotice: {
+    ...typography.caption,
+    color: colors.primaryDark,
   },
 });

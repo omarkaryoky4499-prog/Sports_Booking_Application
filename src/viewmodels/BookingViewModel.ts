@@ -5,6 +5,7 @@ import { addHours, toIsoDate } from '../constants/format';
 import { BookingModel } from '../models/BookingModel';
 import { FieldModel } from '../models/FieldModel';
 import { bookingService } from '../services/bookingService';
+import { explainInvalidSlot } from '../services/bookingRules';
 import { fieldService } from '../services/fieldService';
 import { useViewModelSubscription } from './useViewModelSubscription';
 import { ViewModel } from './ViewModel';
@@ -34,6 +35,7 @@ export interface BookingState {
   durationHours: BookingDuration;
   booking: BookingModel | null;
   error: string | null;
+  saving: boolean;
 }
 
 function buildDates(): DateOption[] {
@@ -50,7 +52,7 @@ function buildDates(): DateOption[] {
   });
 }
 
-const initialState: BookingState = {
+const initialBookingState: BookingState = {
   upcoming: [],
   previous: [],
   tab: 'upcoming',
@@ -61,11 +63,12 @@ const initialState: BookingState = {
   durationHours: 1,
   booking: null,
   error: null,
+  saving: false,
 };
 
 export class BookingViewModel extends ViewModel<BookingState> {
   constructor() {
-    super(initialState);
+    super(initialBookingState);
   }
 
   loadLists = (): void => {
@@ -118,10 +121,24 @@ export class BookingViewModel extends ViewModel<BookingState> {
     this.setState({ durationHours, selectedTime, error: null });
   };
 
-  confirm = (): BookingModel | null => {
+  confirm = async (): Promise<BookingModel | null> => {
+    if (this.state.saving) {
+      return null;
+    }
     const { field, selectedDate, selectedTime, durationHours } = this.state;
-    if (!field || !selectedDate || !selectedTime) {
-      this.setState({ error: 'Choose a date and an open time slot.' });
+    if (!field) {
+      this.setState({ error: 'This field is unavailable.' });
+      return null;
+    }
+
+    const invalid = explainInvalidSlot({
+      date: selectedDate,
+      startTime: selectedTime,
+      durationHours,
+      availableSlots: field.availableSlots,
+    });
+    if (invalid) {
+      this.setState({ error: invalid });
       return null;
     }
     if (!this.isTimeAvailable(selectedTime, durationHours, selectedDate)) {
@@ -129,19 +146,31 @@ export class BookingViewModel extends ViewModel<BookingState> {
       return null;
     }
 
+    this.setState({ saving: true, error: null });
     try {
-      const booking = bookingService.create({
+      const booking = await bookingService.create({
         fieldId: field.id,
         date: selectedDate,
         startTime: selectedTime,
         durationHours,
       });
-      this.setState({ booking, error: null });
+      this.setState({ booking, saving: false, error: null });
       return booking;
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unable to complete this booking.';
-      this.setState({ error: message });
+      this.setState({ saving: false, error: message });
       return null;
+    }
+  };
+
+  cancel = async (bookingId: string): Promise<void> => {
+    try {
+      await bookingService.cancel(bookingId);
+      this.loadLists();
+      this.setState({ error: null });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Unable to cancel this booking.';
+      this.setState({ error: message });
     }
   };
 
@@ -167,7 +196,14 @@ export class BookingViewModel extends ViewModel<BookingState> {
   }
 
   get canConfirm(): boolean {
-    return Boolean(this.state.field && this.state.selectedDate && this.state.selectedTime);
+    return Boolean(this.state.field) && !this.state.saving;
+  }
+
+  get endTime(): string {
+    if (!this.state.selectedTime) {
+      return '';
+    }
+    return addHours(this.state.selectedTime, this.state.durationHours);
   }
 
   private isTimeAvailable(
@@ -179,10 +215,13 @@ export class BookingViewModel extends ViewModel<BookingState> {
     if (!field || !time || !date) {
       return false;
     }
-    if (!field.availableSlots.includes(time)) {
-      return false;
-    }
-    if (duration === 2 && !field.availableSlots.includes(addHours(time, 1))) {
+    const invalid = explainInvalidSlot({
+      date,
+      startTime: time,
+      durationHours: duration,
+      availableSlots: field.availableSlots,
+    });
+    if (invalid) {
       return false;
     }
     return !bookingService.hasConflict({
@@ -196,9 +235,9 @@ export class BookingViewModel extends ViewModel<BookingState> {
 
 export function useMyBookingsViewModel(): BookingViewModel {
   const viewModel = useMemo(() => {
-    const vm = new BookingViewModel();
-    vm.loadLists();
-    return vm;
+    const next = new BookingViewModel();
+    next.loadLists();
+    return next;
   }, []);
   useViewModelSubscription(viewModel);
 
@@ -213,9 +252,9 @@ export function useMyBookingsViewModel(): BookingViewModel {
 
 export function useBookingComposerViewModel(fieldId: string): BookingViewModel {
   const viewModel = useMemo(() => {
-    const vm = new BookingViewModel();
-    vm.prepare(fieldId);
-    return vm;
+    const next = new BookingViewModel();
+    next.prepare(fieldId);
+    return next;
   }, [fieldId]);
   useViewModelSubscription(viewModel);
   return viewModel;
@@ -223,9 +262,9 @@ export function useBookingComposerViewModel(fieldId: string): BookingViewModel {
 
 export function useBookingConfirmationViewModel(bookingId: string): BookingViewModel {
   const viewModel = useMemo(() => {
-    const vm = new BookingViewModel();
-    vm.loadBooking(bookingId);
-    return vm;
+    const next = new BookingViewModel();
+    next.loadBooking(bookingId);
+    return next;
   }, [bookingId]);
   useViewModelSubscription(viewModel);
   return viewModel;

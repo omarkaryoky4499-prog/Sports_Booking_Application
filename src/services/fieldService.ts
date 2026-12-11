@@ -1,6 +1,13 @@
 import { roundRating } from '../constants/format';
 import { FieldModel, FieldSearchFilters, SportType } from '../models/FieldModel';
+import { DEFAULT_NEARBY_RADIUS_KM, filterFields, selectNearbyFields } from './fieldSearch';
 import { localDataStore } from './localDataStore';
+
+export interface FieldSearchOutcome {
+  results: FieldModel[];
+  nearbyFallback: boolean;
+  nearbyRadiusKm: number;
+}
 
 export class FieldService {
   getAll(): FieldModel[] {
@@ -17,36 +24,51 @@ export class FieldService {
     return this.getAll();
   }
 
-  search(filters: FieldSearchFilters): FieldModel[] {
-    const query = filters.query.trim().toLowerCase();
+  search(filters: FieldSearchFilters, radiusKm = DEFAULT_NEARBY_RADIUS_KM): FieldModel[] {
+    return this.searchWithMeta(filters, radiusKm).results;
+  }
 
-    return this.getAll().filter((field) => {
-      const haystack = [field.name, field.area, field.city, field.address, field.sport, field.surface]
-        .join(' ')
-        .toLowerCase();
+  searchWithMeta(filters: FieldSearchFilters, radiusKm = DEFAULT_NEARBY_RADIUS_KM): FieldSearchOutcome {
+    const matched = filterFields(this.getAll(), filters);
+    if (!filters.nearby || filters.latitude == null || filters.longitude == null) {
+      return { results: matched, nearbyFallback: false, nearbyRadiusKm: radiusKm };
+    }
+    if (!Number.isFinite(filters.latitude) || !Number.isFinite(filters.longitude)) {
+      return { results: matched, nearbyFallback: false, nearbyRadiusKm: radiusKm };
+    }
 
-      const matchesQuery = query.length === 0 || haystack.includes(query);
-      const matchesSport = filters.sport === 'All' || field.sport === filters.sport;
-      const matchesArea = filters.area === 'All' || field.area === filters.area;
-      const matchesPrice = filters.maxPrice == null || field.pricePerHour <= filters.maxPrice;
-
-      return matchesQuery && matchesSport && matchesArea && matchesPrice;
-    });
+    const nearby = selectNearbyFields(matched, filters.latitude, filters.longitude, radiusKm);
+    return {
+      results: nearby.fields,
+      nearbyFallback: nearby.fallback,
+      nearbyRadiusKm: radiusKm,
+    };
   }
 
   getSports(): SportType[] {
-    return [...new Set(localDataStore.fields.map((field) => field.sport))];
+    const sports: SportType[] = [];
+    localDataStore.fields.forEach((field) => {
+      if (!sports.includes(field.sport)) {
+        sports.push(field.sport);
+      }
+    });
+    return sports;
   }
 
   getAreas(): string[] {
-    return [...new Set(localDataStore.fields.map((field) => field.area))];
+    const areas: string[] = [];
+    localDataStore.fields.forEach((field) => {
+      if (!areas.includes(field.area)) {
+        areas.push(field.area);
+      }
+    });
+    return areas;
   }
 
   private withRating(field: (typeof localDataStore.fields)[number]): FieldModel {
     const ratings = localDataStore.reviews
       .filter((review) => review.fieldId === field.id)
       .map((review) => review.rating);
-
     const rating =
       ratings.length === 0 ? 0 : roundRating(ratings.reduce((sum, value) => sum + value, 0) / ratings.length);
 

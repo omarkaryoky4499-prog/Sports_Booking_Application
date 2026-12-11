@@ -9,52 +9,68 @@ import { BookingModel } from '../models/BookingModel';
 type BookingCardProps = {
   booking: BookingModel;
   onPress?: () => void;
+  onCancel?: () => void;
 };
 
-export function BookingCard({ booking, onPress }: BookingCardProps) {
+export function BookingCard({ booking, onPress, onCancel }: BookingCardProps) {
   const isUpcoming = booking.status === 'upcoming';
-  const content = (
-    <View style={styles.card}>
-      <View style={[styles.accent, { backgroundColor: isUpcoming ? colors.primary : colors.textMuted }]} />
-      <View style={styles.body}>
-        <View style={styles.topRow}>
-          <View style={styles.sportRow}>
-            <Ionicons name={sportIcons[booking.sport]} size={16} color={colors.primaryDark} />
-            <Text style={styles.sport}>{booking.sport}</Text>
-          </View>
-          <View style={[styles.pill, isUpcoming ? styles.pillUpcoming : styles.pillPrevious]}>
-            <Text style={[styles.pillLabel, isUpcoming ? styles.pillLabelUpcoming : styles.pillLabelPrevious]}>
-              {isUpcoming ? 'Upcoming' : 'Completed'}
-            </Text>
-          </View>
+  const statusLabel = booking.status === 'upcoming' ? 'Upcoming' : booking.status === 'cancelled' ? 'Cancelled' : 'Completed';
+  const summary = (
+    <>
+      <View style={styles.topRow}>
+        <View style={styles.sportRow}>
+          <Ionicons name={sportIcons[booking.sport]} size={16} color={colors.primaryDark} />
+          <Text style={styles.sport}>{booking.sport}</Text>
         </View>
-        <Text style={styles.name}>{booking.fieldName}</Text>
-        <Text style={styles.meta}>
-          {formatDisplayDate(booking.date)} · {formatTimeRange(booking.startTime, booking.durationHours)}
-        </Text>
-        <View style={styles.footer}>
-          <Text style={styles.location}>
-            {booking.area} · {formatDuration(booking.durationHours)}
+        <View style={[styles.pill, isUpcoming ? styles.pillUpcoming : styles.pillPrevious]}>
+          <Text style={[styles.pillLabel, isUpcoming ? styles.pillLabelUpcoming : styles.pillLabelPrevious]}>
+            {statusLabel}
           </Text>
-          <Text style={styles.price}>{formatPrice(booking.totalPrice)}</Text>
+        </View>
+      </View>
+      <Text style={styles.name}>{booking.fieldName}</Text>
+      <Text style={styles.meta}>
+        {formatDisplayDate(booking.date)} · {formatTimeRange(booking.startTime, booking.durationHours)}
+      </Text>
+      <View style={styles.footer}>
+        <Text style={styles.location}>
+          {booking.area} · {formatDuration(booking.durationHours)}
+        </Text>
+        <Text style={styles.price}>{formatPrice(booking.totalPrice)}</Text>
+      </View>
+    </>
+  );
+
+  return (
+    <View style={styles.shadow}>
+      <View style={styles.card}>
+        <View style={[styles.accent, { backgroundColor: isUpcoming ? colors.primary : colors.textMuted }]} />
+        <View style={styles.body}>
+          {onPress ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`${booking.fieldName} booking`}
+              onPress={onPress}
+              style={({ pressed }) => [pressed && styles.pressed]}
+            >
+              {summary}
+            </Pressable>
+          ) : (
+            summary
+          )}
+          {onCancel ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Cancel ${booking.fieldName} booking`}
+              onPress={onCancel}
+              style={styles.cancel}
+            >
+              <Text style={styles.cancelLabel}>Cancel booking</Text>
+            </Pressable>
+          ) : null}
         </View>
       </View>
     </View>
-  );
-
-  if (!onPress) {
-    return <View style={styles.shadow}>{content}</View>;
-  }
-
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`${booking.fieldName} booking`}
-      onPress={onPress}
-      style={({ pressed }) => [styles.shadow, pressed && styles.pressed]}
-    >
-      {content}
-    </Pressable>
   );
 }
 
@@ -139,5 +155,15 @@ const styles = StyleSheet.create({
   price: {
     ...typography.bodyStrong,
     color: colors.primaryDark,
+  },
+  cancel: {
+    alignSelf: 'flex-start',
+    marginTop: spacing.sm,
+    paddingVertical: spacing.xs,
+  },
+  cancelLabel: {
+    ...typography.caption,
+    color: colors.danger,
+    fontWeight: '700',
   },
 });

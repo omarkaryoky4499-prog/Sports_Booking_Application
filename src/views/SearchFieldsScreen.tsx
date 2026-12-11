@@ -14,10 +14,18 @@ type SearchProps = NativeStackScreenProps<RootStackParamList, 'SearchFields'>;
 export function SearchFieldsScreen({ navigation }: SearchProps) {
   const viewModel = useFieldSearchViewModel();
   const insets = useSafeAreaInsets();
-  const { query, sport, area, maxPrice, sports, areas, priceOptions } = viewModel.state;
+  const { query, sport, area, maxPrice, sports, areas, priceOptions, locating, locationNotice } = viewModel.state;
 
   const submit = () => {
     navigation.navigate('FieldsList', viewModel.toFilters());
+  };
+
+  const findNearby = () => {
+    void viewModel.findNearby().then((filters) => {
+      if (filters) {
+        navigation.navigate('FieldsList', filters);
+      }
+    });
   };
 
   return (
@@ -73,6 +81,14 @@ export function SearchFieldsScreen({ navigation }: SearchProps) {
         </View>
 
         <View style={styles.submit}>
+          <PrimaryButton
+            title={locating ? 'Finding your location...' : 'Fields near me'}
+            onPress={findNearby}
+            variant="outline"
+            disabled={locating}
+            testID="search-nearby"
+          />
+          {locationNotice ? <Text style={styles.notice}>{locationNotice}</Text> : null}
           <PrimaryButton title="Find fields" onPress={submit} testID="search-submit" />
         </View>
       </ScrollView>
@@ -155,5 +171,10 @@ const styles = StyleSheet.create({
   },
   submit: {
     marginTop: spacing.xl,
+    gap: spacing.md,
+  },
+  notice: {
+    ...typography.caption,
+    color: colors.danger,
   },
 });

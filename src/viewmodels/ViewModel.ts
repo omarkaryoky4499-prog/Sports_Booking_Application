@@ -17,8 +17,6 @@ export abstract class ViewModel<TState> {
 
   protected setState(partial: Partial<TState>): void {
     this.state = { ...this.state, ...partial };
-    for (const listener of this.listeners) {
-      listener();
-    }
+    this.listeners.forEach((listener) => listener());
   }
 }

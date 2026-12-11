@@ -1,10 +1,11 @@
 import { Ionicons } from '@expo/vector-icons';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { StatusBar } from 'expo-status-bar';
-import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BookingCard } from '../components/BookingCard';
+import { formatDisplayDate } from '../constants/format';
 import { colors, radius, spacing, typography } from '../constants/theme';
 import { RootStackParamList } from '../navigation/types';
 import { BookingTab, useMyBookingsViewModel } from '../viewmodels/BookingViewModel';
@@ -45,6 +46,7 @@ export function MyBookingsScreen({ navigation }: MyBookingsProps) {
         })}
       </View>
 
+      {viewModel.state.error ? <Text style={styles.error}>{viewModel.state.error}</Text> : null}
       <FlatList
         data={bookings}
         keyExtractor={(item) => item.id}
@@ -55,7 +57,30 @@ export function MyBookingsScreen({ navigation }: MyBookingsProps) {
         ]}
         ItemSeparatorComponent={() => <View style={styles.separator} />}
         renderItem={({ item }) => (
-          <BookingCard booking={item} onPress={() => navigation.navigate('FieldDetails', { fieldId: item.fieldId })} />
+          <BookingCard
+            booking={item}
+            onPress={() => navigation.navigate('FieldDetails', { fieldId: item.fieldId })}
+            onCancel={
+              item.status === 'upcoming'
+                ? () => {
+                    Alert.alert(
+                      'Cancel booking',
+                      `Cancel ${item.fieldName} on ${formatDisplayDate(item.date)}? This frees the slot for someone else.`,
+                      [
+                        { text: 'Keep booking', style: 'cancel' },
+                        {
+                          text: 'Cancel booking',
+                          style: 'destructive',
+                          onPress: () => {
+                            void viewModel.cancel(item.id);
+                          },
+                        },
+                      ],
+                    );
+                  }
+                : undefined
+            }
+          />
         )}
         ListEmptyComponent={
           <View style={styles.empty}>
@@ -64,7 +89,9 @@ export function MyBookingsScreen({ navigation }: MyBookingsProps) {
             </View>
             <Text style={styles.emptyTitle}>{isUpcoming ? 'No upcoming games' : 'No previous games'}</Text>
             <Text style={styles.emptyCopy}>
-              {isUpcoming ? 'Book a field from home and it will show up here.' : 'Completed bookings will collect here.'}
+              {isUpcoming
+                ? 'Book a field from home and it will show up here.'
+                : 'Completed and cancelled bookings will collect here.'}
             </Text>
           </View>
         }
@@ -106,6 +133,12 @@ const styles = StyleSheet.create({
   },
   tabLabelSelected: {
     color: colors.white,
+  },
+  error: {
+    ...typography.caption,
+    color: colors.danger,
+    marginHorizontal: spacing.xl,
+    marginBottom: spacing.sm,
   },
   list: {
     paddingHorizontal: spacing.xl,

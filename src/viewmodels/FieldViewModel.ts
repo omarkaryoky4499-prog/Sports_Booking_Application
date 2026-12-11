@@ -1,7 +1,11 @@
-import { useMemo } from 'react';
+import { useCallback, useMemo } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
 
 import { FieldModel, FieldSearchFilters, isSportType, PriceOption, SportType } from '../models/FieldModel';
 import { fieldService } from '../services/fieldService';
+import { readDeviceLocation } from '../services/locationService';
+import { googleMapsDirectionsUrl, googleMapsPlaceUrl, openGoogleMaps } from '../services/mapsService';
+import { userService } from '../services/userService';
 import { useViewModelSubscription } from './useViewModelSubscription';
 import { ViewModel } from './ViewModel';
 
@@ -22,6 +26,14 @@ export interface FieldState {
   priceOptions: PriceOption[];
   results: FieldModel[];
   selectedField: FieldModel | null;
+  nearby: boolean;
+  latitude: number | null;
+  longitude: number | null;
+  nearbyFallback: boolean;
+  nearbyRadiusKm: number;
+  locating: boolean;
+  locationNotice: string | null;
+  mapError: string | null;
 }
 
 function createFieldState(): FieldState {
@@ -35,6 +47,14 @@ function createFieldState(): FieldState {
     priceOptions: PRICE_OPTIONS,
     results: [],
     selectedField: null,
+    nearby: false,
+    latitude: null,
+    longitude: null,
+    nearbyFallback: false,
+    nearbyRadiusKm: 40,
+    locating: false,
+    locationNotice: null,
+    mapError: null,
   };
 }
 
@@ -68,6 +88,31 @@ export class FieldViewModel extends ViewModel<FieldState> {
     };
   }
 
+  findNearby = async (): Promise<FieldSearchFilters | null> => {
+    if (this.state.locating) {
+      return null;
+    }
+    this.setState({ locating: true, locationNotice: null });
+    try {
+      const coordinates = await readDeviceLocation();
+      const filters: FieldSearchFilters = {
+        query: this.state.query.trim(),
+        sport: this.state.sport,
+        area: 'All',
+        maxPrice: this.state.maxPrice,
+        nearby: true,
+        latitude: coordinates.latitude,
+        longitude: coordinates.longitude,
+      };
+      this.setState({ locating: false, locationNotice: null, area: 'All' });
+      return filters;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Location could not be read. You can still search by name, sport, or area.';
+      this.setState({ locating: false, locationNotice: message });
+      return null;
+    }
+  };
+
   applyFilters = (filters: FieldSearchFilters): void => {
     const sport = filters.sport === 'All' || isSportType(filters.sport) ? filters.sport : 'All';
     const normalized: FieldSearchFilters = {
@@ -75,11 +120,41 @@ export class FieldViewModel extends ViewModel<FieldState> {
       sport,
       area: filters.area || 'All',
       maxPrice: filters.maxPrice,
+      nearby: filters.nearby,
+      latitude: filters.latitude,
+      longitude: filters.longitude,
     };
-    this.setState({
-      ...normalized,
-      results: fieldService.search(normalized),
-    });
+    try {
+      const radiusKm = userService.getPreferences().searchRadiusKm;
+      const outcome = fieldService.searchWithMeta(normalized, radiusKm);
+      this.setState({
+        query: normalized.query,
+        sport: normalized.sport,
+        area: normalized.area,
+        maxPrice: normalized.maxPrice,
+        nearby: Boolean(normalized.nearby),
+        latitude: normalized.latitude ?? null,
+        longitude: normalized.longitude ?? null,
+        results: outcome.results,
+        nearbyFallback: outcome.nearbyFallback,
+        nearbyRadiusKm: outcome.nearbyRadiusKm,
+        locationNotice: null,
+      });
+    } catch {
+      this.setState({
+        results: [],
+        nearbyFallback: false,
+        locationNotice: 'Field search could not be completed. Please try again.',
+      });
+    }
+  };
+
+  openInGoogleMaps = async (): Promise<void> => {
+    await this.openMap(googleMapsPlaceUrl);
+  };
+
+  openDirections = async (): Promise<void> => {
+    await this.openMap(googleMapsDirectionsUrl);
   };
 
   loadField = (fieldId: string): void => {
@@ -90,30 +165,48 @@ export class FieldViewModel extends ViewModel<FieldState> {
 
   get resultSummary(): string {
     const count = this.state.results.length;
-    const label = count === 1 ? 'field' : 'fields';
-    const active = this.activeFilterLabels();
-    return active.length > 0 ? `${count} ${label} · ${active.join(' · ')}` : `${count} ${label} in Cairo`;
+    const noun = count === 1 ? 'field' : 'fields';
+    if (this.state.nearbyFallback) {
+      return `No fields within ${this.state.nearbyRadiusKm} km. Showing the ${count} closest ${noun}.`;
+    }
+    const filters = this.describeFilters();
+    return filters ? `${count} ${noun} · ${filters}` : `${count} ${noun} in Cairo`;
   }
 
-  private activeFilterLabels(): string[] {
-    const labels: string[] = [];
-    const trimmedQuery = this.state.query.trim();
-
-    if (trimmedQuery) {
-      labels.push(`“${trimmedQuery}”`);
+  private describeFilters(): string {
+    const parts: string[] = [];
+    if (this.state.query.trim()) {
+      parts.push(`“${this.state.query.trim()}”`);
     }
     if (this.state.sport !== 'All') {
-      labels.push(this.state.sport);
+      parts.push(this.state.sport);
     }
     if (this.state.area !== 'All') {
-      labels.push(this.state.area);
+      parts.push(this.state.area);
     }
     if (this.state.maxPrice != null) {
-      labels.push(`up to ${this.state.maxPrice} EGP`);
+      parts.push(`up to ${this.state.maxPrice} EGP`);
     }
-
-    return labels;
+    if (this.state.nearby && !this.state.nearbyFallback) {
+      parts.push('near you');
+    }
+    return parts.join(' · ');
   }
+
+  private openMap = async (buildUrl: (latitude: number, longitude: number) => string): Promise<void> => {
+    const field = this.state.selectedField;
+    if (!field || !Number.isFinite(field.latitude) || !Number.isFinite(field.longitude)) {
+      this.setState({ mapError: 'This field does not have a map location yet.' });
+      return;
+    }
+    try {
+      await openGoogleMaps(buildUrl(field.latitude, field.longitude));
+      this.setState({ mapError: null });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Google Maps could not be opened on this device.';
+      this.setState({ mapError: message });
+    }
+  };
 }
 
 export function useFieldSearchViewModel(): FieldViewModel {
@@ -124,20 +217,27 @@ export function useFieldSearchViewModel(): FieldViewModel {
 
 export function useFieldsListViewModel(filters: FieldSearchFilters): FieldViewModel {
   const viewModel = useMemo(() => {
-    const vm = new FieldViewModel();
-    vm.applyFilters(filters);
-    return vm;
-  }, [filters.query, filters.sport, filters.area, filters.maxPrice]);
+    const next = new FieldViewModel();
+    next.applyFilters(filters);
+    return next;
+  }, [filters.query, filters.sport, filters.area, filters.maxPrice, filters.nearby, filters.latitude, filters.longitude]);
   useViewModelSubscription(viewModel);
   return viewModel;
 }
 
 export function useFieldDetailsViewModel(fieldId: string): FieldViewModel {
   const viewModel = useMemo(() => {
-    const vm = new FieldViewModel();
-    vm.loadField(fieldId);
-    return vm;
+    const next = new FieldViewModel();
+    next.loadField(fieldId);
+    return next;
   }, [fieldId]);
   useViewModelSubscription(viewModel);
+
+  useFocusEffect(
+    useCallback(() => {
+      viewModel.loadField(fieldId);
+    }, [fieldId, viewModel]),
+  );
+
   return viewModel;
 }

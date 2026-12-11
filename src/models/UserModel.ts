@@ -9,3 +9,8 @@ export interface UserModel {
   memberSince: string;
   favoriteSport: SportType;
 }
+
+export interface UserPreferences {
+  favoriteSport: SportType;
+  searchRadiusKm: number;
+}

@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
-import { formatHourlyPrice } from '../constants/format';
+import { formatHourlyPrice, formatRating } from '../constants/format';
 import { sportIcons } from '../constants/sports';
 import { colors, radius, shadows, spacing, typography } from '../constants/theme';
 import { FieldModel } from '../models/FieldModel';
@@ -66,6 +66,7 @@ export function FieldCard({ field, onPress, layout = 'list' }: FieldCardProps) {
           </Text>
           <Text style={styles.meta} numberOfLines={1}>
             {field.sport} · {field.area}
+            {field.distanceKm != null ? ` · ${field.distanceKm} km` : ''}
           </Text>
           <RatingStars rating={field.rating} showValue />
         </View>

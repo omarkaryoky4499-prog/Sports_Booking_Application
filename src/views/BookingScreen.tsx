@@ -29,10 +29,11 @@ export function BookingScreen({ navigation, route }: BookingProps) {
   }
 
   const confirm = () => {
-    const booking = viewModel.confirm();
-    if (booking) {
-      navigation.replace('BookingConfirmation', { bookingId: booking.id });
-    }
+    void viewModel.confirm().then((booking) => {
+      if (booking) {
+        navigation.replace('BookingConfirmation', { bookingId: booking.id });
+      }
+    });
   };
 
   return (
@@ -115,7 +116,12 @@ export function BookingScreen({ navigation, route }: BookingProps) {
         </View>
         {error ? <Text style={styles.error}>{error}</Text> : null}
         <View style={styles.confirm}>
-          <PrimaryButton title="Confirm booking" onPress={confirm} disabled={!viewModel.canConfirm} testID="confirm-booking" />
+          <PrimaryButton
+            title={viewModel.state.saving ? 'Saving booking...' : 'Confirm booking'}
+            onPress={confirm}
+            disabled={!viewModel.canConfirm}
+            testID="confirm-booking"
+          />
         </View>
       </ScrollView>
     </View>

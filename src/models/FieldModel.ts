@@ -13,6 +13,8 @@ export interface FieldSeed {
   area: string;
   city: string;
   address: string;
+  latitude: number;
+  longitude: number;
   pricePerHour: number;
   description: string;
   amenities: string[];
@@ -26,6 +28,7 @@ export interface FieldSeed {
 export interface FieldModel extends FieldSeed {
   rating: number;
   reviewCount: number;
+  distanceKm?: number;
 }
 
 export interface FieldSearchFilters {
@@ -33,6 +36,9 @@ export interface FieldSearchFilters {
   sport: SportType | 'All';
   area: string;
   maxPrice: number | null;
+  nearby?: boolean;
+  latitude?: number;
+  longitude?: number;
 }
 
 export interface PriceOption {

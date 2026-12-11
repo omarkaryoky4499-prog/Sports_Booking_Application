@@ -82,8 +82,31 @@ export function FieldDetailsScreen({ navigation, route }: FieldDetailsProps) {
             <Text style={styles.body}>{field.description}</Text>
             <View style={styles.addressRow}>
               <Ionicons name="location-outline" size={16} color={colors.primaryDark} />
-              <Text style={styles.address}>{field.address}</Text>
+              <View style={styles.addressCopy}>
+                <Text style={styles.address}>{field.address}</Text>
+                <Text style={styles.pin}>
+                  Google Maps pin · {field.latitude.toFixed(5)}, {field.longitude.toFixed(5)}
+                </Text>
+              </View>
             </View>
+            <View style={styles.mapActions}>
+              <PrimaryButton
+                title="Open in Google Maps"
+                variant="outline"
+                onPress={() => {
+                  void fieldViewModel.openInGoogleMaps();
+                }}
+                testID="open-maps"
+              />
+              <PrimaryButton
+                title="Directions"
+                onPress={() => {
+                  void fieldViewModel.openDirections();
+                }}
+                testID="open-directions"
+              />
+            </View>
+            {fieldViewModel.state.mapError ? <Text style={styles.mapError}>{fieldViewModel.state.mapError}</Text> : null}
           </View>
 
           <View style={styles.block}>
@@ -101,7 +124,7 @@ export function FieldDetailsScreen({ navigation, route }: FieldDetailsProps) {
           <View style={styles.block}>
             <SectionHeader
               title="Reviews"
-              actionLabel={reviewViewModel.state.reviews.length > 2 ? 'See all' : undefined}
+              actionLabel="Write a review"
               onActionPress={() => navigation.navigate('Reviews', { fieldId: field.id })}
             />
             {preview.map((review) => (
@@ -119,6 +142,15 @@ export function FieldDetailsScreen({ navigation, route }: FieldDetailsProps) {
                 <Text style={styles.comment}>{review.comment}</Text>
               </View>
             ))}
+            {reviewViewModel.state.reviews.length > 2 ? (
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => navigation.navigate('Reviews', { fieldId: field.id })}
+                hitSlop={8}
+              >
+                <Text style={styles.seeAll}>See all reviews</Text>
+              </Pressable>
+            ) : null}
           </View>
         </View>
       </ScrollView>
@@ -269,10 +301,27 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     alignItems: 'flex-start',
   },
+  addressCopy: {
+    flex: 1,
+    gap: 2,
+  },
   address: {
     ...typography.caption,
     color: colors.text,
-    flex: 1,
+  },
+  pin: {
+    ...typography.caption,
+  },
+  mapActions: {
+    gap: spacing.sm,
+  },
+  mapError: {
+    ...typography.caption,
+    color: colors.danger,
+  },
+  seeAll: {
+    ...typography.bodyStrong,
+    color: colors.primary,
   },
   amenities: {
     flexDirection: 'row',

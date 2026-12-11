@@ -1,6 +1,6 @@
 import { SportType } from './FieldModel';
 
-export type BookingStatus = 'upcoming' | 'completed';
+export type BookingStatus = 'upcoming' | 'completed' | 'cancelled';
 
 export interface BookingSeed {
   id: string;

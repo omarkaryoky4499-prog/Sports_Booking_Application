@@ -19,6 +19,9 @@ export function FieldsListScreen({ navigation, route }: FieldsListProps) {
     sport: isSportType(route.params.sport) ? route.params.sport : 'All',
     area: route.params.area,
     maxPrice: route.params.maxPrice,
+    nearby: route.params.nearby,
+    latitude: route.params.latitude,
+    longitude: route.params.longitude,
   });
   const insets = useSafeAreaInsets();
   const results = viewModel.state.results;
@@ -34,7 +37,12 @@ export function FieldsListScreen({ navigation, route }: FieldsListProps) {
           { paddingBottom: insets.bottom + spacing.xl },
           results.length === 0 && styles.emptyList,
         ]}
-        ListHeaderComponent={<Text style={styles.summary}>{viewModel.resultSummary}</Text>}
+        ListHeaderComponent={
+          <View style={styles.header}>
+            <Text style={styles.summary}>{viewModel.resultSummary}</Text>
+            {viewModel.state.locationNotice ? <Text style={styles.notice}>{viewModel.state.locationNotice}</Text> : null}
+          </View>
+        }
         ItemSeparatorComponent={() => <View style={styles.separator} />}
         renderItem={({ item }) => (
           <FieldCard field={item} onPress={() => navigation.navigate('FieldDetails', { fieldId: item.id })} />
@@ -65,9 +73,16 @@ const styles = StyleSheet.create({
   emptyList: {
     flexGrow: 1,
   },
+  header: {
+    marginBottom: spacing.lg,
+    gap: spacing.sm,
+  },
   summary: {
     ...typography.caption,
-    marginBottom: spacing.lg,
+  },
+  notice: {
+    ...typography.caption,
+    color: colors.danger,
   },
   separator: {
     height: spacing.md,

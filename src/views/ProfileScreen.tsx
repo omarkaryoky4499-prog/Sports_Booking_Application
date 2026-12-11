@@ -1,9 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { StatusBar } from 'expo-status-bar';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { PrimaryButton } from '../components/PrimaryButton';
 import { SectionHeader } from '../components/SectionHeader';
 import { formatMonthYear, getInitials } from '../constants/format';
 import { appConfig, colors, radius, shadows, spacing, typography } from '../constants/theme';
@@ -15,7 +16,8 @@ type ProfileProps = NativeStackScreenProps<RootStackParamList, 'Profile'>;
 export function ProfileScreen({ navigation }: ProfileProps) {
   const viewModel = useUserViewModel();
   const insets = useSafeAreaInsets();
-  const { user, bookingsCount, upcomingCount, reviewsCount, sports } = viewModel.state;
+  const { user, bookingsCount, upcomingCount, reviewsCount, sports, editing, draft, fieldErrors, profileError, saveNotice, saving } =
+    viewModel.state;
 
   if (!user) {
     return <View style={styles.screen} />;
@@ -59,19 +61,73 @@ export function ProfileScreen({ navigation }: ProfileProps) {
 
           <View style={styles.section}>
             <SectionHeader title="Account" />
+            {saveNotice ? <Text style={styles.notice}>{saveNotice}</Text> : null}
+            {profileError ? <Text style={styles.error}>{profileError}</Text> : null}
             <View style={styles.card}>
-              {details.map((detail, index) => (
-                <View key={detail.label} style={[styles.row, index < details.length - 1 && styles.rowBorder]}>
-                  <View style={styles.rowIcon}>
-                    <Ionicons name={detail.icon} size={18} color={colors.primaryDark} />
+              {editing ? (
+                <>
+                  <ProfileField
+                    label="Name"
+                    value={draft.fullName}
+                    error={fieldErrors.fullName}
+                    onChangeText={(value) => viewModel.setDraftField('fullName', value)}
+                  />
+                  <ProfileField
+                    label="Email"
+                    value={draft.email}
+                    error={fieldErrors.email}
+                    keyboardType="email-address"
+                    autoCapitalize="none"
+                    onChangeText={(value) => viewModel.setDraftField('email', value)}
+                  />
+                  <ProfileField
+                    label="Phone"
+                    value={draft.phone}
+                    error={fieldErrors.phone}
+                    keyboardType="phone-pad"
+                    onChangeText={(value) => viewModel.setDraftField('phone', value)}
+                  />
+                  <ProfileField
+                    label="City"
+                    value={draft.city}
+                    error={fieldErrors.city}
+                    onChangeText={(value) => viewModel.setDraftField('city', value)}
+                    last
+                  />
+                </>
+              ) : (
+                details.map((detail, index) => (
+                  <View key={detail.label} style={[styles.row, index < details.length - 1 && styles.rowBorder]}>
+                    <View style={styles.rowIcon}>
+                      <Ionicons name={detail.icon} size={18} color={colors.primaryDark} />
+                    </View>
+                    <View style={styles.rowCopy}>
+                      <Text style={styles.rowLabel}>{detail.label}</Text>
+                      <Text style={styles.rowValue}>{detail.value}</Text>
+                    </View>
                   </View>
-                  <View style={styles.rowCopy}>
-                    <Text style={styles.rowLabel}>{detail.label}</Text>
-                    <Text style={styles.rowValue}>{detail.value}</Text>
-                  </View>
-                </View>
-              ))}
+                ))
+              )}
             </View>
+            {editing ? (
+              <View style={styles.editActions}>
+                <View style={styles.editAction}>
+                  <PrimaryButton title="Cancel" variant="outline" onPress={viewModel.cancelEdit} disabled={saving} />
+                </View>
+                <View style={styles.editAction}>
+                  <PrimaryButton
+                    title={saving ? 'Saving profile...' : 'Save profile'}
+                    onPress={() => {
+                      void viewModel.saveProfile();
+                    }}
+                    disabled={saving}
+                    testID="save-profile"
+                  />
+                </View>
+              </View>
+            ) : (
+              <PrimaryButton title="Edit profile" variant="outline" onPress={viewModel.beginEdit} testID="edit-profile" />
+            )}
           </View>
 
           <View style={styles.section}>
@@ -99,6 +155,39 @@ export function ProfileScreen({ navigation }: ProfileProps) {
           </Text>
         </View>
       </ScrollView>
+    </View>
+  );
+}
+
+function ProfileField({
+  label,
+  value,
+  error,
+  last = false,
+  onChangeText,
+  keyboardType,
+  autoCapitalize,
+}: {
+  label: string;
+  value: string;
+  error?: string;
+  last?: boolean;
+  onChangeText: (value: string) => void;
+  keyboardType?: 'default' | 'email-address' | 'phone-pad';
+  autoCapitalize?: 'none' | 'sentences' | 'words';
+}) {
+  return (
+    <View style={[styles.field, !last && styles.rowBorder]}>
+      <Text style={styles.rowLabel}>{label}</Text>
+      <TextInput
+        value={value}
+        onChangeText={onChangeText}
+        keyboardType={keyboardType}
+        autoCapitalize={autoCapitalize ?? 'words'}
+        autoCorrect={false}
+        style={styles.input}
+      />
+      {error ? <Text style={styles.fieldError}>{error}</Text> : null}
     </View>
   );
 }
@@ -217,6 +306,39 @@ const styles = StyleSheet.create({
   },
   rowValue: {
     ...typography.bodyStrong,
+  },
+  field: {
+    padding: spacing.lg,
+    gap: spacing.xs,
+  },
+  input: {
+    ...typography.bodyStrong,
+    minHeight: 44,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.background,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+  },
+  fieldError: {
+    ...typography.caption,
+    color: colors.danger,
+  },
+  notice: {
+    ...typography.caption,
+    color: colors.primaryDark,
+  },
+  error: {
+    ...typography.caption,
+    color: colors.danger,
+  },
+  editActions: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+  },
+  editAction: {
+    flex: 1,
   },
   chips: {
     flexDirection: 'row',

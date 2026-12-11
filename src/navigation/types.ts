@@ -6,6 +6,9 @@ export type RootStackParamList = {
     sport: string;
     area: string;
     maxPrice: number | null;
+    nearby?: boolean;
+    latitude?: number;
+    longitude?: number;
   };
   FieldDetails: {
     fieldId: string;

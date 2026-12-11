@@ -1,6 +1,15 @@
-import { roundRating } from '../constants/format';
+import { toIsoDate } from '../constants/format';
 import { ReviewModel, ReviewSeed } from '../models/ReviewModel';
 import { localDataStore } from './localDataStore';
+import { calculateReviewStatistics } from './reviewStats';
+import { validateReviewForm } from './validation';
+
+export interface CreateReviewInput {
+  fieldId: string;
+  authorName: string;
+  rating: number;
+  comment: string;
+}
 
 export class ReviewService {
   getAll(): ReviewModel[] {
@@ -15,12 +24,46 @@ export class ReviewService {
     return this.getAll().filter((review) => review.authorName === authorName);
   }
 
-  getAverage(reviews: ReviewModel[]): number {
-    if (reviews.length === 0) {
-      return 0;
+  getAverage(reviews: { rating: number }[]): number {
+    return calculateReviewStatistics(reviews).average;
+  }
+
+  async add(input: CreateReviewInput): Promise<ReviewModel> {
+    const validation = validateReviewForm({
+      fieldId: input.fieldId,
+      rating: input.rating,
+      comment: input.comment,
+    });
+    if (!validation.ok) {
+      throw new Error(validation.message ?? 'Check the review and try again.');
     }
-    const total = reviews.reduce((sum, review) => sum + review.rating, 0);
-    return roundRating(total / reviews.length);
+
+    const field = localDataStore.fields.find((item) => item.id === input.fieldId);
+    if (!field) {
+      throw new Error('That field is no longer available.');
+    }
+    if (!input.authorName.trim()) {
+      throw new Error('A profile name is required before posting a review.');
+    }
+
+    const review: ReviewSeed = {
+      id: `rev-${Date.now()}`,
+      fieldId: field.id,
+      authorName: input.authorName.trim(),
+      rating: input.rating,
+      comment: input.comment.trim(),
+      date: toIsoDate(new Date()),
+    };
+
+    const previous = localDataStore.reviews;
+    localDataStore.reviews = [review, ...previous];
+    try {
+      await localDataStore.persistReviews();
+    } catch {
+      localDataStore.reviews = previous;
+      throw new Error('The review could not be saved. Please try again.');
+    }
+    return this.toModel(review);
   }
 
   private toModel(review: ReviewSeed): ReviewModel {
